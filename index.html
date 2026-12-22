@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#cfd4d6">
+<meta name="description" content="Fly over Old Dhaka, land on a bike and ride its real streets, right in your browser.">
+<title>Ride a bike through Old Dhaka</title>
+<style>
+  :root { --ink: #14161a; --paper: #f4efe6; --accent: #c2412d; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd4d6; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  [hidden] { display: none !important; }
+  .panel { position: fixed; background: rgba(20, 22, 26, 0.78); color: #fff; border-radius: 18px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  #loading, #error { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 26px; max-width: min(88vw, 420px); text-align: center; line-height: 1.45; }
+  #loading .spin { width: 28px; height: 28px; margin: 0 auto 12px; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  button { font: inherit; border: 0; cursor: pointer; }
+  .btn { background: var(--paper); color: var(--ink); padding: 10px 18px; border-radius: 999px; font-weight: 600; }
+  #intro { left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(94vw, 620px); padding: 18px 20px 16px; }
+  #intro h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: .2px; }
+  #intro .bn { margin: 0 0 8px; color: #d9d4c8; font-size: 16px; }
+  #intro p { margin: 0 0 12px; color: #e6e2d8; font-size: 14px; line-height: 1.4; }
+  #spots { display: flex; flex-wrap: wrap; gap: 8px; }
+  #spots button { background: rgba(255,255,255,.14); color: #fff; padding: 8px 13px; border-radius: 999px; font-size: 14px; }
+  #spots button:hover { background: rgba(255,255,255,.26); }
+  #hud { left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); padding: 10px 14px; min-width: 190px; max-width: 70vw; }
+  #street { font-weight: 700; font-size: 17px; }
+  #near { font-size: 13px; color: #d9d4c8; margin-top: 2px; min-height: 1em; }
+  #speed { font-variant-numeric: tabular-nums; font-size: 13px; color: #d9d4c8; margin-top: 4px; }
+  #fly-up { position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); }
+  #minimap { position: fixed; right: max(12px, env(safe-area-inset-right)); top: 64px; width: 150px; height: 150px; border-radius: 50%; box-shadow: 0 2px 12px rgba(0,0,0,.25); background: #e8e1d3; }
+  #hint { left: 50%; bottom: 18px; transform: translateX(-50%); padding: 9px 16px; font-size: 14px; white-space: nowrap; }
+  #touch { position: fixed; inset: auto 0 max(14px, env(safe-area-inset-bottom)) 0; display: flex; justify-content: space-between; padding: 0 14px; pointer-events: none; }
+  #touch .group { display: flex; gap: 12px; pointer-events: auto; align-items: flex-end; }
+  #touch button { width: 76px; height: 76px; border-radius: 50%; background: rgba(20,22,26,.55); color: #fff; font-size: 26px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #touch button.small { width: 58px; height: 58px; font-size: 20px; }
+  #touch button.on { background: rgba(194,65,45,.85); }
+  #credit { position: fixed; left: 50%; transform: translateX(-50%); top: 4px; font-size: 10px; color: rgba(20,22,26,.7); pointer-events: none; }
+  #credit a { color: inherit; }
+  @media (max-width: 560px) { #intro h1 { font-size: 19px; } #minimap { width: 118px; height: 118px; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="loading" class="panel"><div class="spin"></div><div id="loading-text">Opening the map…</div></div>
+
+<div id="error" class="panel" hidden>
+  <p id="error-text" style="margin:0 0 14px"></p>
+  <button id="retry" class="btn">Try again</button>
+</div>
+
+<div id="intro" class="panel" hidden>
+  <h1>Ride a bike through Old Dhaka</h1>
+  <p class="bn">পুরান ঢাকার অলিগলিতে সাইকেল চালাও</p>
+  <p>Drag to look around. Tap any street to land there on a bike, or pick a place:</p>
+  <div id="spots"></div>
+</div>
+
+<div id="hud" class="panel" hidden>
+  <div id="street">…</div>
+  <div id="near"></div>
+  <div id="speed">0 km/h</div>
+</div>
+<canvas id="minimap" width="300" height="300" hidden></canvas>
+<button id="fly-up" class="btn" hidden>Fly up</button>
+<div id="hint" class="panel" hidden>Arrow keys or WASD to ride · Shift for speed · B for the bell · F to fly up</div>
+
+<div id="touch" hidden>
+  <div class="group">
+    <button data-key="left" aria-label="Turn left">◀</button>
+    <button data-key="right" aria-label="Turn right">▶</button>
+  </div>
+  <div class="group">
+    <button data-key="bell" class="small" aria-label="Bell">🔔</button>
+    <button data-key="down" class="small" aria-label="Brake">■</button>
+    <button data-key="up" aria-label="Pedal">▲</button>
+  </div>
+</div>
+
+<div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
+
+<noscript><p style="padding:20px">This page needs JavaScript to draw the city.</p></noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

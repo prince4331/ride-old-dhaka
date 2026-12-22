@@ -1,0 +1,13 @@
+{
+  "name": "ride-old-dhaka",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Fly over Old Dhaka, land on a bike and ride its real streets in the browser.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "fetch-data": "node tools/fetch-data.mjs",
+    "start": "node tools/serve.mjs"
+  },
+  "imports": { "#three": "./vendor/three/three.module.js" }
+}
