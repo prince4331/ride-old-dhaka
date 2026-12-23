@@ -3,92 +3,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#14161a">
-<meta name="description" content="Fly over the real 3D Old Dhaka, land on a bike and ride its streets, right in your browser.">
+<meta name="theme-color" content="#dcdcd4">
+<meta name="description" content="Fly over Old Dhaka, land on a bike and ride its real streets, right in your browser.">
 <title>Ride a bike through Old Dhaka</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css">
 <style>
-  :root { --ink: #14161a; --paper: #f4efe6; }
+  :root { --ink: #14161a; --paper: #f4efe6; --accent: #c2412d; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #14161a; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; }
-  #cesium { position: fixed; inset: 0; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd4d6; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   [hidden] { display: none !important; }
-  .panel { position: fixed; background: rgba(20, 22, 26, 0.8); color: #fff; border-radius: 18px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 5; }
-  #loading, #error, #token { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 24px; width: min(92vw, 440px); text-align: center; line-height: 1.45; }
+  .panel { position: fixed; background: rgba(20, 22, 26, 0.78); color: #fff; border-radius: 18px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  #loading, #error { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 26px; max-width: min(88vw, 420px); text-align: center; line-height: 1.45; }
   #loading .spin { width: 28px; height: 28px; margin: 0 auto 12px; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%; animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   button { font: inherit; border: 0; cursor: pointer; }
-  .btn { background: var(--paper); color: var(--ink); padding: 10px 18px; border-radius: 999px; font-weight: 600; min-height: 44px; }
-  #token { text-align: left; }
-  #token h1 { margin: 0 0 4px; font-size: 20px; }
-  #token p { margin: 0 0 10px; color: #e6e2d8; font-size: 14px; }
-  #token ol { margin: 0 0 12px; padding-left: 20px; font-size: 14px; color: #e6e2d8; }
-  #token a { color: #ffd27a; }
-  #token input { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid #555; background: #22252b; color: #fff; margin-bottom: 10px; }
-  #token .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  #token .row a { font-size: 14px; }
-  #token-msg { color: #ffb4a6; font-size: 14px; margin: 0 0 10px; }
-  #intro { left: 50%; bottom: max(46px, calc(env(safe-area-inset-bottom) + 34px)); transform: translateX(-50%); width: min(94vw, 620px); padding: 16px 20px 14px; }
-  #intro h1 { margin: 0 0 2px; font-size: 21px; }
-  #intro .bn { margin: 0 0 6px; color: #d9d4c8; font-size: 15px; }
-  #intro p { margin: 0 0 10px; color: #e6e2d8; font-size: 14px; line-height: 1.4; }
+  .btn { background: var(--paper); color: var(--ink); padding: 10px 18px; border-radius: 999px; font-weight: 600; }
+  #intro { left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(94vw, 620px); padding: 18px 20px 16px; }
+  #intro h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: .2px; }
+  #intro .bn { margin: 0 0 8px; color: #d9d4c8; font-size: 16px; }
+  #intro p { margin: 0 0 12px; color: #e6e2d8; font-size: 14px; line-height: 1.4; }
   #spots { display: flex; flex-wrap: wrap; gap: 8px; }
-  #spots button { background: rgba(255,255,255,.14); color: #fff; padding: 8px 13px; border-radius: 999px; font-size: 14px; min-height: 38px; }
-  #intro .small { margin: 10px 0 0; font-size: 12px; color: #bdb8ad; }
-  #intro .small a, #intro .small button { color: #bdb8ad; background: none; padding: 0; font-size: 12px; text-decoration: underline; }
-  #osm-note:empty { display: none; }
-  #hud { left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); padding: 10px 14px; min-width: 190px; max-width: 64vw; }
+  #spots button { background: rgba(255,255,255,.14); color: #fff; padding: 8px 13px; border-radius: 999px; font-size: 14px; }
+  #spots button:hover { background: rgba(255,255,255,.26); }
+  #hud { left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); padding: 10px 14px; min-width: 190px; max-width: 70vw; }
   #street { font-weight: 700; font-size: 17px; }
-  #near { font-size: 13px; color: #d9d4c8; margin-top: 2px; }
-  #near:empty { display: none; }
+  #near { font-size: 13px; color: #d9d4c8; margin-top: 2px; min-height: 1em; }
   #speed { font-variant-numeric: tabular-nums; font-size: 13px; color: #d9d4c8; margin-top: 4px; }
-  #fly-up { position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); z-index: 5; }
-  #minimap { position: fixed; right: max(12px, env(safe-area-inset-right)); top: 66px; width: 140px; height: 140px; border-radius: 50%; box-shadow: 0 2px 12px rgba(0,0,0,.35); background: #e8e1d3; z-index: 5; }
-  #hint { left: 50%; top: 70px; transform: translateX(-50%); padding: 9px 16px; font-size: 14px; white-space: nowrap; }
-  #bars { position: fixed; left: 50%; bottom: -6px; width: min(110vw, 760px); transform: translateX(-50%); transform-origin: 50% 100%; pointer-events: none; z-index: 3; }
-  #touch { position: fixed; inset: auto 0 max(40px, calc(env(safe-area-inset-bottom) + 30px)) 0; display: flex; justify-content: space-between; padding: 0 14px; pointer-events: none; z-index: 6; }
+  #quality { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); background: rgba(20,22,26,.6); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; z-index: 4; }
+  #touch:not([hidden]) ~ #quality { bottom: auto; top: 230px; }
+  #fly-up { position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); }
+  #minimap { position: fixed; right: max(12px, env(safe-area-inset-right)); top: 64px; width: 150px; height: 150px; border-radius: 50%; box-shadow: 0 2px 12px rgba(0,0,0,.25); background: #e8e1d3; }
+  #hint { left: 50%; bottom: 18px; transform: translateX(-50%); padding: 9px 16px; font-size: 14px; white-space: nowrap; }
+  #touch { position: fixed; inset: auto 0 max(14px, env(safe-area-inset-bottom)) 0; display: flex; justify-content: space-between; padding: 0 14px; pointer-events: none; }
   #touch .group { display: flex; gap: 12px; pointer-events: auto; align-items: flex-end; }
   #touch button { width: 76px; height: 76px; border-radius: 50%; background: rgba(20,22,26,.55); color: #fff; font-size: 26px; touch-action: none; user-select: none; -webkit-user-select: none; }
-  #touch button.small { width: 58px; height: 58px; font-size: 15px; }
+  #touch button.small { width: 58px; height: 58px; font-size: 20px; }
   #touch button.on { background: rgba(194,65,45,.85); }
-  .cesium-viewer-bottom { z-index: 7; }
-  @media (max-width: 560px) { #intro h1 { font-size: 18px; } #minimap { width: 110px; height: 110px; } }
+  #credit { position: fixed; left: 50%; transform: translateX(-50%); top: 4px; font-size: 10px; color: rgba(20,22,26,.7); pointer-events: none; }
+  #credit a { color: inherit; }
+  @media (max-width: 560px) { #intro h1 { font-size: 19px; } #minimap { width: 118px; height: 118px; } }
 </style>
-<script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js" } }
+</script>
 </head>
 <body>
-<div id="cesium"></div>
+<canvas id="scene"></canvas>
 
-<div id="loading" class="panel"><div class="spin"></div><div id="loading-text">Opening…</div></div>
+<div id="loading" class="panel"><div class="spin"></div><div id="loading-text">Opening the map…</div></div>
 
 <div id="error" class="panel" hidden>
   <p id="error-text" style="margin:0 0 14px"></p>
   <button id="retry" class="btn">Try again</button>
 </div>
 
-<form id="token" class="panel" hidden autocomplete="off">
-  <h1>See the real 3D Old Dhaka</h1>
-  <p>The real city comes from Google’s 3D map through Cesium. It needs a free Cesium ion token, which stays in this browser only.</p>
-  <ol>
-    <li>Make a free account at <a href="https://ion.cesium.com/signup" target="_blank" rel="noopener">ion.cesium.com</a>.</li>
-    <li>Open <b>Access Tokens</b> and copy the <b>Default</b> token.</li>
-    <li>Paste it below.</li>
-  </ol>
-  <p id="token-msg" hidden></p>
-  <input id="token-input" type="password" placeholder="Paste your Cesium ion token" aria-label="Cesium ion token" spellcheck="false">
-  <div class="row">
-    <button class="btn" type="submit" id="token-go">Open the 3D city</button>
-    <a href="classic.html">Use the simple map version instead</a>
-  </div>
-</form>
-
 <div id="intro" class="panel" hidden>
   <h1>Ride a bike through Old Dhaka</h1>
   <p class="bn">পুরান ঢাকার অলিগলিতে সাইকেল চালাও</p>
   <p>Drag to look around. Tap any street to land there on a bike, or pick a place:</p>
   <div id="spots"></div>
-  <p class="small"><span id="osm-note"></span> Street names © OpenStreetMap contributors · <a href="classic.html">Simple map version</a> · <button id="forget-token" type="button">Change token</button></p>
 </div>
 
 <div id="hud" class="panel" hidden>
@@ -96,20 +69,9 @@
   <div id="near"></div>
   <div id="speed">0 km/h</div>
 </div>
-<canvas id="minimap" width="280" height="280" hidden></canvas>
+<canvas id="minimap" width="300" height="300" hidden></canvas>
 <button id="fly-up" class="btn" hidden>Fly up</button>
 <div id="hint" class="panel" hidden>Arrow keys or WASD to ride · Shift for speed · B for the bell · F to fly up</div>
-
-<svg id="bars" viewBox="0 0 760 260" hidden aria-hidden="true">
-  <path d="M380 260 L372 150" stroke="#2b2d31" stroke-width="16" stroke-linecap="round"/>
-  <ellipse cx="380" cy="262" rx="30" ry="60" fill="#151517"/>
-  <path d="M120 150 C 220 110, 300 128, 380 132 C 460 128, 540 110, 640 150" fill="none" stroke="#2f3236" stroke-width="16" stroke-linecap="round"/>
-  <path d="M70 168 L150 144" stroke="#151517" stroke-width="30" stroke-linecap="round"/>
-  <path d="M690 168 L610 144" stroke="#151517" stroke-width="30" stroke-linecap="round"/>
-  <circle cx="262" cy="118" r="13" fill="#c9c9c4"/><circle cx="262" cy="118" r="5" fill="#8c8c86"/>
-  <rect x="330" y="150" width="100" height="56" rx="6" fill="none" stroke="#8a6a3c" stroke-width="5"/>
-  <path d="M330 168 H430 M330 186 H430 M355 150 V206 M380 150 V206 M405 150 V206" stroke="#8a6a3c" stroke-width="3"/>
-</svg>
 
 <div id="touch" hidden>
   <div class="group">
@@ -117,13 +79,16 @@
     <button data-key="right" aria-label="Turn right">▶</button>
   </div>
   <div class="group">
-    <button data-key="bell" class="small" aria-label="Bell">Bell</button>
+    <button data-key="bell" class="small" aria-label="Bell">🔔</button>
     <button data-key="down" class="small" aria-label="Brake">■</button>
     <button data-key="up" aria-label="Pedal">▲</button>
   </div>
 </div>
 
-<noscript><p style="padding:20px;color:#fff">This page needs JavaScript to draw the city.</p></noscript>
-<script type="module" src="./src/main3d.js"></script>
+<button id="quality" type="button">Shadows: on</button>
+<div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
+
+<noscript><p style="padding:20px">This page needs JavaScript to draw the city.</p></noscript>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>

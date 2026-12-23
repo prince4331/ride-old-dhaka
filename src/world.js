@@ -1,6 +1,7 @@
 // Builds the 3D city from the parsed map features.
 import * as THREE from 'three';
-import { hash } from './geo.js';
+import { hash, roadAt } from './geo.js';
+import { buildCity, loadCityMaterials, makeTankMesh, makeBalconyMesh } from './buildings.js';
 
 const FLOOR = 3.1; // metres per storey, used for the window pattern
 const BAY = 3.0;   // metres per window bay
@@ -328,40 +329,65 @@ export class Traffic {
   }
 }
 
-export function buildWorld(features) {
+export function buildWorld(features, idx = null) {
   const group = new THREE.Group();
   const stats = {};
+  const lambert = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.97, metalness: 0 });
 
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: COLORS.ground }),
-  );
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2), lambert(COLORS.ground));
+  ground.receiveShadow = true;
   group.add(ground);
 
-  const water = new THREE.Mesh(buildFlatGeometry(features.water, 0.03), new THREE.MeshLambertMaterial({ color: COLORS.water }));
-  const riverLines = new THREE.Mesh(buildRibbonGeometry(features.rivers, 0.02), new THREE.MeshLambertMaterial({ color: COLORS.water }));
-  group.add(water, riverLines);
-
-  const greenKinds = { cemetery: features.green.filter((g) => g.kind === 'cemetery' || g.kind === 'grave_yard'), pitch: features.green.filter((g) => g.kind === 'pitch' || g.kind === 'stadium') };
-  const otherGreen = features.green.filter((g) => !greenKinds.cemetery.includes(g) && !greenKinds.pitch.includes(g));
-  group.add(new THREE.Mesh(buildFlatGeometry(otherGreen, 0.04), new THREE.MeshLambertMaterial({ color: COLORS.green })));
-  group.add(new THREE.Mesh(buildFlatGeometry(greenKinds.cemetery, 0.04), new THREE.MeshLambertMaterial({ color: COLORS.cemetery })));
-  group.add(new THREE.Mesh(buildFlatGeometry(greenKinds.pitch, 0.04), new THREE.MeshLambertMaterial({ color: COLORS.pitch })));
-
+  const flat = [];
+  flat.push(new THREE.Mesh(buildFlatGeometry(features.water, 0.03), new THREE.MeshStandardMaterial({ color: COLORS.water, roughness: 0.35, metalness: 0.1 })));
+  flat.push(new THREE.Mesh(buildRibbonGeometry(features.rivers, 0.02), new THREE.MeshStandardMaterial({ color: COLORS.water, roughness: 0.35, metalness: 0.1 })));
+  const cemetery = features.green.filter((g) => g.kind === 'cemetery' || g.kind === 'grave_yard');
+  const pitch = features.green.filter((g) => g.kind === 'pitch' || g.kind === 'stadium');
+  const otherGreen = features.green.filter((g) => !cemetery.includes(g) && !pitch.includes(g));
+  flat.push(new THREE.Mesh(buildFlatGeometry(otherGreen, 0.04), lambert(COLORS.green)));
+  flat.push(new THREE.Mesh(buildFlatGeometry(cemetery, 0.04), lambert(COLORS.cemetery)));
+  flat.push(new THREE.Mesh(buildFlatGeometry(pitch, 0.04), lambert(COLORS.pitch)));
   const major = features.roads.filter((r) => ['motorway', 'trunk', 'primary', 'secondary', 'primary_link', 'secondary_link'].includes(r.kind));
   const foot = features.roads.filter((r) => ['footway', 'path', 'steps', 'pedestrian', 'corridor', 'cycleway', 'track'].includes(r.kind));
   const minor = features.roads.filter((r) => !major.includes(r) && !foot.includes(r));
-  group.add(new THREE.Mesh(buildRibbonGeometry(foot, 0.06), new THREE.MeshLambertMaterial({ color: COLORS.foot })));
-  group.add(new THREE.Mesh(buildRibbonGeometry(minor, 0.08), new THREE.MeshLambertMaterial({ color: COLORS.minor })));
-  group.add(new THREE.Mesh(buildRibbonGeometry(major, 0.1), new THREE.MeshLambertMaterial({ color: COLORS.major })));
+  flat.push(new THREE.Mesh(buildRibbonGeometry(foot, 0.06), lambert(COLORS.foot)));
+  flat.push(new THREE.Mesh(buildRibbonGeometry(minor, 0.08), lambert(COLORS.minor)));
+  flat.push(new THREE.Mesh(buildRibbonGeometry(major, 0.1), lambert(COLORS.major)));
+  for (const m of flat) { m.receiveShadow = true; group.add(m); }
 
-  const bGeo = buildBuildingsGeometry(features.buildings);
-  const tex = makeFacadeTexture();
-  const bMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex, side: THREE.DoubleSide });
-  const buildings = new THREE.Mesh(bGeo, bMat);
-  group.add(buildings);
-  stats.buildingVertices = bGeo.attributes.position.count;
-
+  // A point counts as street when it lies on a mapped road.
+  const faceRoad = idx
+    ? (x, z) => { const r = roadAt(idx, x, z, 12); return !!r && r.d <= r.road.width / 2 + 2.5 && !['steps', 'corridor'].includes(r.road.kind); }
+    : () => false;
+  // Houses go into ~300 m squares, so the parts behind you or far away aren't drawn.
+  const CHUNK = 300;
+  const cells = new Map();
+  for (const b of features.buildings) {
+    const key = `${Math.floor((b.box.minX + b.box.maxX) / 2 / CHUNK)},${Math.floor((b.box.minZ + b.box.maxZ) / 2 / CHUNK)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(b);
+  }
+  const mats = loadCityMaterials();
+  const balconyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  const chunks = [];
+  stats.buildingVertices = 0; stats.balconies = 0; stats.tanks = 0;
+  for (const [key, list] of cells) {
+    const city = buildCity(list, faceRoad);
+    const g = new THREE.Group();
+    const mesh = new THREE.Mesh(city.geometry, mats);
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+    if (city.balconies.length) g.add(makeBalconyMesh(city.balconies, balconyMat));
+    if (city.tanks.length) g.add(makeTankMesh(city.tanks));
+    const [cx, cz] = key.split(',').map((v) => (Number(v) + 0.5) * CHUNK);
+    g.userData.center = { x: cx, z: cz };
+    chunks.push(g);
+    group.add(g);
+    stats.buildingVertices += city.geometry.attributes.position.count;
+    stats.balconies += city.balconies.length;
+    stats.tanks += city.tanks.length;
+  }
+  const buildings = chunks;
   const labels = new THREE.Group();
   const shown = new Set();
   for (const p of features.places) {
@@ -377,9 +403,29 @@ export function buildWorld(features) {
   group.add(labels);
 
   const traffic = new Traffic(features);
+  traffic.mesh.castShadow = true;
   group.add(traffic.mesh);
 
-  return { group, buildings, labels, traffic, stats };
+  return { group, buildings, chunks, labels, traffic, stats };
+}
+
+// Sky dome: deep blue overhead fading to Dhaka's pale haze at the horizon.
+export function buildSky() {
+  const g = new THREE.SphereGeometry(7000, 32, 16);
+  const pos = g.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const top = new THREE.Color(0x6f9fd1), mid = new THREE.Color(0xb9cfe0), hor = new THREE.Color(0xdcdcd4);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const h = pos.getY(i) / 7000;
+    if (h > 0.25) c.copy(mid).lerp(top, Math.min(1, (h - 0.25) / 0.6));
+    else c.copy(hor).lerp(mid, Math.max(0, h / 0.25));
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  m.renderOrder = -1;
+  return m;
 }
 
 // The handlebars and front wheel you see while riding, fixed to the camera.

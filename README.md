@@ -5,14 +5,18 @@ A Dhaka take on the idea behind bikenyc.netlify.app, written from scratch.
 
 ## Two versions
 
-- **`index.html`, real 3D:** Google Photorealistic 3D Tiles shown with CesiumJS 1.148.1 (from cdn.jsdelivr.net).
+- **`index.html`, main version:** built from OpenStreetMap with three.js. Houses have Old Dhaka facades
+  (whitewash with monsoon stains, louvred shutters and grilles, sunshades, old brick with arched windows),
+  shop fronts with signboards and rolling shutters on street sides, concrete balconies, roof parapets and
+  black water tanks, under an afternoon sun with shadows (off by default on phones; the Shadows button
+  switches them). Textures are drawn by `tools/make_textures.py` into `textures/`.
+- **`google3d.html`, Google 3D:** Google Photorealistic 3D Tiles shown with CesiumJS 1.148.1 (from cdn.jsdelivr.net).
   Needs a free Cesium ion token (ion.cesium.com, Access Tokens) or a Google Maps Platform key with the
   Map Tiles API on. Paste the token on the page (kept in that browser only), or put it in `config.js`
   so every visitor gets the 3D city; then limit the token to your site's address in its dashboard.
   OpenStreetMap still gives street names, the walls you bump into and the minimap.
   The free Cesium ion plan includes 1,000 Google 3D tile sessions a month (cesium.com pricing, Dec 2026).
-- **`classic.html`, map version:** the first version, built only from OpenStreetMap with three.js.
-  Works with no token, looks simpler.
+  At street level in Old Dhaka Google's mesh is blurry, so this is kept only as an extra.
 
 The notes below describe the map version's data; the 3D version uses the same street data.
 

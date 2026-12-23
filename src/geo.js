@@ -292,7 +292,7 @@ export function parseOsm(json, a = AREA) {
       const color = buildingColor(t, el.id);
       for (const poly of polygonsOf(el, proj)) {
         if (Math.abs(signedArea(poly.outer)) < 4) continue;
-        out.buildings.push({ id: uid, outer: poly.outer, holes: poly.holes, height, minHeight: minH, guessed, color, name, box: ringBox(poly.outer) });
+        out.buildings.push({ id: uid, outer: poly.outer, holes: poly.holes, height, minHeight: minH, guessed, color, name, historic: !!t.historic, box: ringBox(poly.outer) });
       }
       continue;
     }

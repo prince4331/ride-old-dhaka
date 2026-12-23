@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { parseOsm, buildIndexes, resolveSpots, nearestRoadPoint, insideBuilding, roadAt, makeProjector, AREA } from './geo.js';
-import { buildWorld, buildHandlebars } from './world.js';
+import { buildWorld, buildHandlebars, buildSky } from './world.js';
 import { loadOsm, clearCache } from './data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,15 +24,48 @@ try {
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const SKY = new THREE.Color(0xcfd4d6); // Dhaka's hazy winter sky
+const SKY = new THREE.Color(0xdcdcd4); // Dhaka's hazy horizon
 scene.background = SKY;
 scene.fog = new THREE.Fog(SKY, 900, 4200);
-scene.add(new THREE.HemisphereLight(0xeef2f4, 0xb8a78e, 1.7));
-const sun = new THREE.DirectionalLight(0xfff1dc, 1.9);
-sun.position.set(-400, 700, 300);
-scene.add(sun);
+const sky = buildSky();
+scene.add(sky);
+scene.add(new THREE.HemisphereLight(0xdfe8f0, 0x9a8a72, 1.15));
+// Afternoon sun from the south-west, low enough to throw long shadows down the lanes.
+const SUN_DIR = new THREE.Vector3(-0.45, 0.62, 0.64).normalize();
+const sun = new THREE.DirectionalLight(0xffe6c4, 3.1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.5;
+sun.shadow.camera.near = 10;
+sun.shadow.camera.far = 2400;
+scene.add(sun, sun.target);
+let shadowSize = 0;
+function placeSun(fx, fz, half) {
+  sun.target.position.set(fx, 0, fz);
+  sun.position.set(fx + SUN_DIR.x * 1000, SUN_DIR.y * 1000, fz + SUN_DIR.z * 1000);
+  if (Math.abs(half - shadowSize) > 1) {
+    shadowSize = half;
+    const c = sun.shadow.camera;
+    c.left = -half; c.right = half; c.top = half; c.bottom = -half;
+    c.updateProjectionMatrix();
+  }
+}
+// Shadows cost a lot on phones, so they start off there; the button flips them.
+let shadowsOn = !matchMedia('(pointer: coarse)').matches;
+function setShadows(on) {
+  shadowsOn = on;
+  sun.castShadow = on;
+  const b = document.getElementById('quality');
+  if (b) b.textContent = on ? 'Shadows: on' : 'Shadows: off';
+  scene.traverse((o) => { if (o.material) { for (const m of [].concat(o.material)) m.needsUpdate = true; } });
+}
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 9000);
 camera.rotation.order = 'YXZ';
@@ -88,7 +121,8 @@ async function start() {
       throw new Error('The map came back nearly empty. Please try again in a minute.');
     }
     idx = buildIndexes(features);
-    world = buildWorld(features);
+    world = buildWorld(features, idx);
+    setShadows(shadowsOn);
     scene.add(world.group);
     spots = resolveSpots(features);
     drawMinimapBase();
@@ -173,6 +207,7 @@ function flyUp() {
   mode = 'lifting';
 }
 ui.flyUp.addEventListener('click', flyUp);
+for (const q of document.querySelectorAll('#quality')) q.addEventListener('click', () => setShadows(!shadowsOn));
 
 function makeTween(p0, q0, p1, q1, dur, done) {
   const mid = p0.clone().lerp(p1, 0.5);
@@ -356,8 +391,19 @@ function frame() {
   if (tween) stepTween(dt);
   else if (mode === 'ride') ride(dt);
   else if (mode === 'fly') controls.update();
+  sky.position.copy(camera.position);
+  if (mode === 'ride' || mode === 'landing') placeSun(bike.x || camera.position.x, bike.z || camera.position.z, 140);
+  else placeSun(controls.target.x, controls.target.z, Math.min(1100, Math.max(250, camera.position.distanceTo(controls.target) * 0.7)));
   if (world) {
     world.traffic.update(dt);
+    // While riding, skip drawing houses far beyond the haze.
+    const near = mode === 'ride' || mode === 'landing';
+    for (const c of world.chunks) {
+      const d = Math.hypot(c.userData.center.x - camera.position.x, c.userData.center.z - camera.position.z);
+      c.visible = !near || d < 1250;
+      // balconies and roof tanks are too small to see from far off
+      for (let i = 1; i < c.children.length; i++) c.children[i].visible = d < 700;
+    }
     const riding = mode === 'ride' || mode === 'landing';
     for (const s of world.labels.children) {
       const dist = camera.position.distanceTo(s.position);
